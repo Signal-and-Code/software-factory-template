@@ -15,7 +15,7 @@ factory  Picking this up again on the same PR. …
 Each request runs in a fresh cloud sandbox:
 
 1. clones your repo (or the thread's branch, for a follow-up)
-2. runs a coding agent, [opencode](https://opencode.ai), with the model you choose
+2. runs a coding agent, Codie (Codiedev's harness, on [OpenCode](https://opencode.ai) or [pi](https://github.com/badlogic/pi-mono)), on a model your company approved
 3. runs your tests, starts the app, and screenshots the pages the coding agent says it changed
 4. pushes a branch, opens a PR, and replies in the Slack thread with the screenshots
 
@@ -39,7 +39,7 @@ codiedev agents run software-factory --input '{"request": "add a dark mode toggl
 
 To run it on your own machine instead: `npm ci`, `cp .env.example .env`, set
 `CHROMIUM_PATH` to a Chromium or Chrome binary, then
-`codiedev exec -- codiedev agents run --local --input '{"request": "…"}'`.
+`codiedev agents run --local --input '{"request": "…"}'`.
 
 ## Connect your repo and Slack
 
@@ -55,7 +55,8 @@ To run it on your own machine instead: `npm ci`, `cp .env.example .env`, set
 
 | Change | Where |
 |---|---|
-| The coding model | `CODING_MODEL` |
+| The coding model | `CODING_MODEL` (default: the agent's model) |
+| The coding engine | `CODING_HARNESS`: `opencode` (default) or `pi` |
 | What the coding agent is told | `prompt` in `agent.py` (add your conventions, or point it at your CLAUDE.md / AGENTS.md) |
 | Which pages get screenshotted | The coding agent writes them to `.factory/pages.txt`; `shoot.mjs` takes them |
 | Pages behind a login | Log in first in `shoot.mjs` with a test account from secrets |
@@ -65,7 +66,7 @@ To run it on your own machine instead: `npm ci`, `cp .env.example .env`, set
 
 | File | What it does |
 |---|---|
-| `agent.py` | The whole flow: Slack event → clone → opencode → tests → screenshots → PR → reply |
+| `agent.py` | The whole flow: Slack event → clone → Codie → tests → screenshots → PR → reply |
 | `slack.py` | Slack signature check, replies, thread history, and screenshot uploads |
 | `shoot.mjs` | Playwright screenshots of the running app |
 | `slack-app-manifest.yaml` | Creates the Slack app with the right permissions |

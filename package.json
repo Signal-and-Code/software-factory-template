@@ -4,7 +4,9 @@
   "type": "module",
   "dependencies": {
     "@sparticuz/chromium": "158.0.0",
-    "opencode-ai": "1.19.6",
+    "codiedev": "^0.9.108",
+    "opencode-ai": "1.18.4",
+    "@mariozechner/pi-coding-agent": "0.73.1",
     "playwright-core": "1.65.1"
   }
 }

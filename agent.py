@@ -1,7 +1,7 @@
 """software-factory: ask for a change in Slack, get a pull request with screenshots.
 
   @factory add a dark mode toggle to settings
-    -> clones your repo into this run's sandbox and runs a coding agent (opencode) on it
+    -> clones your repo into this run's sandbox and runs a coding agent (Codie, on OpenCode or pi) on it
     -> runs your tests, starts the app, and screenshots the pages it changed
     -> pushes a branch, opens a PR, and replies in the thread with the screenshots
   A reply in the same thread ("@factory make the toggle smaller") updates the same PR.
@@ -24,7 +24,10 @@ import codiedev_agents as agents
 import slack
 
 TARGET_REPO = os.environ.get("TARGET_REPO", "bundle:demo-app")
-CODING_MODEL = os.environ.get("CODING_MODEL") or os.environ.get("CODIEDEV_MODEL") or "anthropic/claude-sonnet-4.6"
+# Empty = the agent's default model (CODIEDEV_MODEL). Any model your company approved works.
+CODING_MODEL = os.environ.get("CODING_MODEL", "")
+# Codie's engine: "opencode" (default) or "pi". Same models, billing and tracing either way.
+CODING_HARNESS = os.environ.get("CODING_HARNESS", "opencode").strip().lower()
 TEST_COMMAND = os.environ.get("TEST_COMMAND", "npm test")
 START_COMMAND = os.environ.get("START_COMMAND", "npm start")
 INSTALL_COMMAND = os.environ.get("INSTALL_COMMAND", "")
@@ -36,7 +39,6 @@ BIN = os.path.join(HERE, "node_modules", ".bin")
 
 
 def sh(cmd, cwd, timeout=600, check=True, env=None) -> subprocess.CompletedProcess:
-    # PWD too: some tools (opencode) read it instead of the real working directory.
     env = {**(env or os.environ), "PWD": cwd}
     res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, shell=isinstance(cmd, str), env=env, stdin=subprocess.DEVNULL)
     if check and res.returncode:
@@ -120,24 +122,17 @@ Rules:
   .factory/pages.txt   the URL paths a reviewer should look at, one per line (for example /settings)
   .factory/summary.md  two or three sentences on what you changed and why, for the pull request
 """
-if "OPENAI_BASE_URL" not in os.environ:
-    raise SystemExit("No model gateway in this environment. Locally, run: codiedev exec -- codiedev agents run --local ...")
-config = {
-    "$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled", "permission": "allow",
-    "provider": {"codiedev": {"npm": "@ai-sdk/openai-compatible",
-                              "options": {"baseURL": "{env:OPENAI_BASE_URL}", "apiKey": "{env:OPENAI_API_KEY}",
-                                          # Counts the coding agent's model calls toward this run's cost.
-                                          **({"headers": {"X-Codiedev-Run-Id": os.environ["CODIEDEV_RUN_ID"]}} if os.environ.get("CODIEDEV_RUN_ID", "local").startswith("local") is False else {})},
-                              "models": {CODING_MODEL: {}}}},
-}
+# Codie signs in with this run's key, only offers your company's approved models,
+# and bills every model call to this run.
 os.makedirs(os.path.join(repo_dir, ".factory"), exist_ok=True)
-with open(os.path.join(repo_dir, "opencode.json"), "w") as f:
-    json.dump(config, f)
-print(f"opencode ({CODING_MODEL}) on {TARGET_REPO}: {request}")
+print(f"codie {CODING_HARNESS} ({CODING_MODEL or os.environ.get('CODIEDEV_MODEL') or 'default model'}) on {TARGET_REPO}: {request}")
 started = time.time()
-code = sh([os.path.join(BIN, "opencode"), "run", *(["--print-logs"] if os.environ.get("FACTORY_DEBUG") else []), "--model", f"codiedev/{CODING_MODEL}", prompt], repo_dir, timeout=20 * 60, check=False)
+model = ["--model", f"codiedev/{CODING_MODEL}"] if CODING_MODEL else []
+debug = ["--print-logs"] if os.environ.get("FACTORY_DEBUG") else []
+harness = ["--pi", "-p"] if CODING_HARNESS == "pi" else ["run", *debug]
+code = sh([os.path.join(BIN, "codie"), *harness, *model, prompt], repo_dir, timeout=20 * 60, check=False)
 print((code.stdout + code.stderr)[-3000:])
-print(f"opencode finished in {time.time() - started:.0f}s")
+print(f"codie finished in {time.time() - started:.0f}s")
 
 
 def read(path: str, default: str = "") -> str:
@@ -150,7 +145,6 @@ def read(path: str, default: str = "") -> str:
 summary = read(".factory/summary.md", "Made the requested change.")
 pages = [p.strip() for p in read(".factory/pages.txt", "/").splitlines() if p.strip().startswith("/")][:4] or ["/"]
 shutil.rmtree(os.path.join(repo_dir, ".factory"), ignore_errors=True)
-os.remove(os.path.join(repo_dir, "opencode.json"))
 changed = sh(["git", "status", "--porcelain"], repo_dir).stdout.strip()
 if not changed:
     slack.post(channel, thread_ts, f"I couldn't make that change: the coding agent didn't edit any files.\n{summary}")
