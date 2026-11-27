@@ -1,0 +1,9 @@
+{
+  "name": "software-factory",
+  "entrypoint": "agent.py",
+  "timeoutSec": 1800,
+  "retries": 0,
+  "cpu": 2,
+  "memoryMb": 4096,
+  "budgetUsd": 25
+}
